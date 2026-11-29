@@ -155,7 +155,9 @@ class LyricsIslandService : ComposeIslandProviderService() {
             hostInfo?.supportsAttachments != true -> emptyList()
             needsAccess.value -> listOf(lyricsAttachment(title = null, beat = null))
             lines.value.isEmpty() -> emptyList()
-            else -> listOf(lyricsAttachment(title, beat.takeIf { options[IslandOption.BEAT_PULSE] }))
+            else -> listOf(lyricsAttachment(
+                title,
+                beat.takeIf { options[IslandOption.BEAT_PULSE] && options[IslandOption.MOVING_LIGHTS] }))
         }
         val payload = IslandPayload(
             items = if (needsAccess.value) listOf(accessPrompt(this)) else emptyList(),
@@ -192,6 +194,7 @@ class LyricsIslandService : ComposeIslandProviderService() {
                 animate = options[IslandOption.LYRIC_ANIMATION],
                 showPast = options[IslandOption.THREE_LINES],
                 glowColor = Color(accent).takeIf { options[IslandOption.ACCENT_GLOW] },
+                backdrop = Color(accent).takeUnless { options[IslandOption.MOVING_LIGHTS] },
                 onHeightChanged = onHeightChanged,
                 modifier = snapshot,
             )

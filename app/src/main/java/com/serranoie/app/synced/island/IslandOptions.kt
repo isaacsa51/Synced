@@ -16,6 +16,7 @@ enum class IslandOption(
     LYRIC_ANIMATION("lyric_animation", R.string.option_lyric_animation, true),
     THREE_LINES("three_lines", R.string.option_three_lines, false),
     ACCENT_GLOW("accent_glow", R.string.option_accent_glow, false, R.string.option_accent_glow_subtitle),
+    MOVING_LIGHTS("moving_lights", R.string.option_moving_lights, true, R.string.option_moving_lights_subtitle),
 }
 
 class IslandOptions(private val context: Context) {

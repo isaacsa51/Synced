@@ -14,4 +14,6 @@
     <string name="option_accent_glow">Accent glow on current line</string>
     <string name="option_beat_pulse_subtitle">The beat is estimated from the lyric timings, so it can drift out of sync on some songs</string>
     <string name="option_accent_glow_subtitle">With line animation on, the glow sweeps across each line over its duration. It follows whole lines, not individual words</string>
+    <string name="option_moving_lights">Moving lights</string>
+    <string name="option_moving_lights_subtitle">Off: the card shows a still glow in the album\'s accent color, fading to black, instead of the island\'s moving lights. Beat pulse has no effect while off</string>
 </resources>
