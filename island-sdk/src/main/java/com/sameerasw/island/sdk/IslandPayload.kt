@@ -22,6 +22,8 @@ data class IslandAttachmentPayload(
     val matchTitle: String? = null,
     val beatMs: Float? = null,
     val beatOffsetMs: Float? = null,
+    /** False asks the host for its backdrop without the moving lights: just the accent glow, which still pulses with the beat. */
+    val movingLights: Boolean = true,
 )
 
 data class BriefCardPayload(

@@ -20,14 +20,15 @@ private const val ACCESS_ITEM = "access"
 /** Surface key the host uses when it asks for the lyrics card. */
 val LYRICS_SURFACE = IslandSurfaceKey.attachment(ATTACHMENT)
 
-/** The lyrics card under the media player. A null [beat] means no pulse. */
-fun lyricsAttachment(title: String?, beat: Beat?) = IslandAttachmentPayload(
+/** The lyrics card under the media player. A null [beat] means no pulse; [movingLights] false asks for just the accent glow. */
+fun lyricsAttachment(title: String?, beat: Beat?, movingLights: Boolean = true) = IslandAttachmentPayload(
     key = ATTACHMENT,
     anchor = IslandAnchor.MEDIA,
     heightDp = 72,
     matchTitle = title,
     beatMs = beat?.periodMs,
     beatOffsetMs = beat?.offsetMs,
+    movingLights = movingLights,
 )
 
 /** Alert item asking the user to grant media access; tapping it opens Synced. */

@@ -10,7 +10,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -47,9 +45,7 @@ import kotlinx.coroutines.delay
 /**
  * The synced lyrics card: the current line, the next one, and optionally the previous one.
  * [glowColor] null turns the glow off. With [animate] the glow sweeps across the line over its duration;
- * without it the whole line glows at once. A non-null [backdrop] paints a black card with a soft glow of that color
- * at the top that fades out by three quarters down, which covers the host's moving lights. [modifier] is applied
- * before clipping, for snapshots.
+ * without it the whole line glows at once. [modifier] is applied before clipping, for snapshots.
  */
 @Composable
 fun LyricsCard(
@@ -60,7 +56,6 @@ fun LyricsCard(
     fadeMs: Int = 300,
     showPast: Boolean,
     glowColor: Color?,
-    backdrop: Color? = null,
     onHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -82,7 +77,7 @@ fun LyricsCard(
     }
     val index = lines.indexAt(now)
 
-    IslandCard(onHeightChanged, modifier, backdrop) {
+    IslandCard(onHeightChanged, modifier) {
         AnimatedContent(
             targetState = index,
             transitionSpec = {
@@ -133,7 +128,6 @@ fun AccessCard(
 private fun IslandCard(
     onHeightChanged: (Int) -> Unit,
     modifier: Modifier,
-    backdrop: Color? = null,
     content: @Composable () -> Unit,
 ) {
     var heightPx by remember { mutableIntStateOf(0) }
@@ -150,12 +144,6 @@ private fun IslandCard(
             }
             .then(modifier)
             .clip(RoundedCornerShape(corner))
-            .then(
-                if (backdrop == null) Modifier
-                else Modifier
-                    .background(Color.Black)
-                    .background(Brush.verticalGradient(0f to backdrop.copy(alpha = 0.45f), 0.75f to Color.Transparent))
-            )
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) { content() }
 }
