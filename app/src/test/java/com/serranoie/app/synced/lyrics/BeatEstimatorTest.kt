@@ -14,16 +14,23 @@ class BeatEstimatorTest {
         offsetMs: Double,
         jitterMs: Double,
         seed: Int,
-        pickupShare: Double = 0.2
+        pickupShare: Double = 0.2,
+        beatsPerBar: Int = 4,
+        offGridShare: Double = 0.0
     ): List<LyricLine> {
         val random = Random(seed)
         val beat = 60_000 / bpm
         var bar = 4
         return List(50) {
             bar += random.nextInt(1, 3)
-            val pickup = if (random.nextDouble() < pickupShare) -beat else 0.0
+            val roll = random.nextDouble()
+            val shift = when {
+                roll < offGridShare -> random.nextDouble(0.0, beat * beatsPerBar)
+                roll < offGridShare + pickupShare -> -beat
+                else -> 0.0
+            }
             val jitter = if (jitterMs > 0) random.nextDouble(-jitterMs, jitterMs) else 0.0
-            LyricLine((offsetMs + bar * 4 * beat + pickup + jitter).toLong(), "line $it")
+            LyricLine((offsetMs + bar * beatsPerBar * beat + shift + jitter).toLong(), "line $it")
         }
     }
 
@@ -52,6 +59,30 @@ class BeatEstimatorTest {
             assertEquals("tempo at $bpm BPM", period, beat!!.periodMs.toDouble(), period * 0.005)
             val error = phaseError(beat, bpm, 1_234.0, lines)
             assertTrue("phase off by $error ms at $bpm BPM: $beat", error < 60)
+        }
+    }
+
+    @Test
+    fun findsTripleMeter() {
+        for ((bpm, seed) in listOf(90.0 to 5, 108.0 to 6, 120.0 to 7, 132.0 to 8)) {
+            val lines = phrases(bpm, 777.0, jitterMs = 80.0, seed = seed, pickupShare = 0.3, beatsPerBar = 3)
+            val beat = BeatEstimator.estimate(lines)
+            assertNotNull("no beat at $bpm BPM 3/4", beat)
+            val ratio = beat!!.periodMs * bpm / 60_000
+            assertTrue("3/4 at $bpm BPM gave ratio $ratio", listOf(0.5, 1.0, 2.0).any { abs(ratio - it) < 0.005 })
+            val error = phaseError(beat, bpm, 777.0, lines)
+            assertTrue("3/4 phase off by $error ms at $bpm BPM: $beat", error < 60)
+        }
+    }
+
+    @Test
+    fun phaseSurvivesOffGridLines() {
+        for ((bpm, seed) in listOf(100.0 to 9, 124.0 to 10, 136.0 to 11)) {
+            val lines = phrases(bpm, 2_345.0, jitterMs = 80.0, seed = seed, offGridShare = 0.25)
+            val beat = BeatEstimator.estimate(lines)
+            assertNotNull("no beat at $bpm BPM", beat)
+            val error = phaseError(beat!!, bpm, 2_345.0, lines)
+            assertTrue("phase off by $error ms at $bpm BPM: $beat", error < 25)
         }
     }
 

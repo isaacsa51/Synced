@@ -1,6 +1,7 @@
 package com.serranoie.app.synced.lyrics
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
@@ -13,11 +14,12 @@ import kotlin.math.sqrt
 data class Beat(val periodMs: Float, val offsetMs: Float)
 
 /**
- * Estimates a track's beat grid from its synced lyrics alone: no audio, no extra lookups.
+ * Estimates a track's beat grid from its synced lyrics alone.
  *
- * Lyric phrases tend to start at the same point of a bar, so this fits a bar grid (four beats) to the line
- * timestamps and divides by four. Fitting single beats doesn't work on real lyrics: hand-made LRC timings are off by
- * 100–200 ms and lines come in on pickups and off-beats, which is noise the size of a beat but small next to a bar.
+ * Lyric phrases tend to start at the same point of a bar, so this fits a bar grid to the line timestamps, picks 4
+ * or 3 beats per bar, then fine-tunes the beat on the lines that sit on it. Fitting single beats from scratch doesn't
+ * work on real lyrics: hand-made LRC timings are off by 100–200 ms and lines come in on pickups and off-beats, which is
+ * noise the size of a beat but small next to a bar.
  * Returns null when the lines don't agree on any grid better than chance; the host then keeps its free-running lights.
  */
 object BeatEstimator {
@@ -31,21 +33,27 @@ object BeatEstimator {
     private const val PREFERENCE_OCTAVES = 1.0
     private const val CHANCE_FACTOR = 3.0
     private const val MIN_ALIGNMENT = 0.3
+    private val TRIPLE_DIVISIONS = listOf(3, 6)
+    private const val DOWNBEAT_WINDOW = 0.12
+    private const val MIN_OFF_DOWNBEAT = 6
+    private const val METER_MARGIN = 0.4
+    private const val INLIER_PASSES = 2
+    private const val BEAT_INLIER_SHARE = 0.25
 
     fun estimate(lines: List<LyricLine>): Beat? {
         val onsets = lines.map { it.timeMs.toDouble() }.filter { it > 0 }.distinct()
         if (onsets.size < MIN_LINES) return null
         val n = onsets.size
 
-        fun align(period: Double): Pair<Double, Double> {
+        fun align(period: Double, points: List<Double> = onsets): Pair<Double, Double> {
             var c = 0.0
             var s = 0.0
-            for (t in onsets) {
+            for (t in points) {
                 val a = 2 * PI * t / period
                 c += cos(a)
                 s += sin(a)
             }
-            return hypot(c, s) / n to atan2(s, c)
+            return hypot(c, s) / points.size to atan2(s, c)
         }
 
         fun preference(period: Double): Double {
@@ -78,12 +86,57 @@ object BeatEstimator {
 
         val (alignment, barPhase) = barAlign
         if (alignment < max(MIN_ALIGNMENT, CHANCE_FACTOR / sqrt(n.toDouble()))) return null
-        val beat = bar / BEATS_PER_BAR
-        val barStart = wrap(barPhase / (2 * PI) * bar, bar)
-        val beatPhase = wrap(align(beat).second / (2 * PI) * beat, beat)
+
+        var barStart = wrap(barPhase / (2 * PI) * bar, bar)
+        repeat(INLIER_PASSES) {
+            val downbeats = onsets.filter { abs(residual(it - barStart, bar)) < bar * DOWNBEAT_WINDOW }
+            if (downbeats.size >= MIN_LINES / 2) barStart = wrap(align(bar, downbeats).second / (2 * PI) * bar, bar)
+        }
+        val beatsPerBar = beatsPerBar(onsets.map { wrap(it - barStart, bar) / bar })
+        val roughBeat = bar / beatsPerBar
+        val (beat, beatPhase) = fitGrid(onsets, roughBeat, wrap(align(roughBeat).second / (2 * PI) * roughBeat, roughBeat))
         val snapped = beatPhase + Math.round((barStart - beatPhase) / beat) * beat
-        return Beat(beat.toFloat(), wrap(snapped, bar).toFloat())
+        return Beat(beat.toFloat(), wrap(snapped, beat * beatsPerBar).toFloat())
     }
+
+    /**
+     * The fit finds where phrases repeat, not how many beats fill that span. Lines on the downbeat fit any
+     * division, so only the rest vote: each scores how close it sits to a beat of a k-beat grid anchored on the
+     * downbeat. Downbeat lines are left out because jitter hurts short beats more and would tilt the vote. 3 and 6
+     * cover 3/4 found as one or two bars; 4 wins unless a triple grid fits much better, because on real 4/4 lyrics
+     * the 6 grid scores up to ~0.33 by chance while true 3/4 scores 0.7+.
+     */
+    private fun beatsPerBar(barPositions: List<Double>): Int {
+        val offDownbeat = barPositions.filter { it in DOWNBEAT_WINDOW..1 - DOWNBEAT_WINDOW }
+        if (offDownbeat.size < MIN_OFF_DOWNBEAT) return BEATS_PER_BAR
+        fun score(k: Int) = offDownbeat.sumOf { cos(2 * PI * k * it) } / offDownbeat.size
+        val triple = TRIPLE_DIVISIONS.maxBy(::score)
+        return if (score(triple) > max(score(BEATS_PER_BAR), 0.0) + METER_MARGIN) triple else BEATS_PER_BAR
+    }
+
+    /**
+     * Least-squares fit of `t = phase + period · k` over the lines near the grid, k being each line's beat number.
+     * The circular fit leaves the period a fraction of a ms off, which adds up to tens of ms by the end of a song;
+     * this fixes period and phase together, and off-grid lines can't drag it because they're left out.
+     */
+    private fun fitGrid(onsets: List<Double>, period: Double, phase: Double): Pair<Double, Double> {
+        var p = period
+        var ph = phase
+        repeat(INLIER_PASSES) {
+            val points = onsets.filter { abs(residual(it - ph, p)) < p * BEAT_INLIER_SHARE }
+            if (points.size < MIN_LINES / 2) return p to wrap(ph, p)
+            val ks = points.map { Math.round((it - ph) / p).toDouble() }
+            val kMean = ks.average()
+            val tMean = points.average()
+            val spread = ks.sumOf { (it - kMean) * (it - kMean) }
+            if (spread == 0.0) return p to wrap(ph, p)
+            p = points.indices.sumOf { (ks[it] - kMean) * (points[it] - tMean) } / spread
+            ph = tMean - p * kMean
+        }
+        return p to wrap(ph, p)
+    }
+
+    private fun residual(value: Double, period: Double) = wrap(value + period / 2, period) - period / 2
 
     private fun wrap(value: Double, period: Double) = (value % period + period) % period
 }
