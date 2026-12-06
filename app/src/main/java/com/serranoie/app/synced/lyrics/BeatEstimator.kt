@@ -11,7 +11,9 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-data class Beat(val periodMs: Float, val offsetMs: Float)
+data class Beat(val periodMs: Float, val offsetMs: Float, val beatsPerBar: Int = 4)
+
+data class Verse(val startMs: Long, val beat: Beat)
 
 /**
  * Estimates a track's beat grid from its synced lyrics alone.
@@ -39,6 +41,9 @@ object BeatEstimator {
     private const val METER_MARGIN = 0.4
     private const val INLIER_PASSES = 2
     private const val BEAT_INLIER_SHARE = 0.25
+    private const val VERSE_LINES = 8
+    private const val MIN_VERSE_LINES = 3
+    private const val VERSE_GAP_BEATS = 8
 
     fun estimate(lines: List<LyricLine>): Beat? {
         val onsets = lines.map { it.timeMs.toDouble() }.filter { it > 0 }.distinct()
@@ -96,7 +101,39 @@ object BeatEstimator {
         val roughBeat = bar / beatsPerBar
         val (beat, beatPhase) = fitGrid(onsets, roughBeat, wrap(align(roughBeat).second / (2 * PI) * roughBeat, roughBeat))
         val snapped = beatPhase + Math.round((barStart - beatPhase) / beat) * beat
-        return Beat(beat.toFloat(), wrap(snapped, beat * beatsPerBar).toFloat())
+        return Beat(beat.toFloat(), wrap(snapped, beat * beatsPerBar).toFloat(), beatsPerBar)
+    }
+
+    /**
+     * Splits the lyrics into verses (up to [VERSE_LINES] lines, broken at long instrumental gaps) and re-fits the
+     * beat's phase on each one, keeping the song-wide tempo. One phase for the whole song fails on songs whose
+     * sections enter at different points of the bar (pickups in the verse, late entries in the chorus), and a small
+     * tempo error adds up over minutes; a phase per verse keeps both bounded to one verse.
+     * Verses with too few lines to trust keep the song-wide phase.
+     */
+    fun verses(lines: List<LyricLine>, beat: Beat): List<Verse> {
+        val period = beat.periodMs.toDouble()
+        val bar = period * beat.beatsPerBar
+        val groups = mutableListOf<MutableList<Long>>()
+        for (t in lines.map { it.timeMs }.filter { it > 0 }.distinct().sorted()) {
+            val group = groups.lastOrNull()
+            if (group == null || group.size >= VERSE_LINES || t - group.last() > VERSE_GAP_BEATS * period) {
+                groups += mutableListOf(t)
+            } else {
+                group += t
+            }
+        }
+        return groups.map { group ->
+            var c = 0.0
+            var s = 0.0
+            for (t in group) {
+                val a = 2 * PI * (t - beat.offsetMs) / period
+                c += cos(a)
+                s += sin(a)
+            }
+            val shift = if (group.size < MIN_VERSE_LINES) 0.0 else atan2(s, c) / (2 * PI) * period
+            Verse(group.first(), beat.copy(offsetMs = wrap(beat.offsetMs + shift, bar).toFloat()))
+        }
     }
 
     /**

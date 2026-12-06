@@ -102,6 +102,26 @@ class BeatEstimatorTest {
     }
 
     @Test
+    fun versesFollowEachSectionsPhase() {
+        val beat = Beat(500f, 0f)
+        val lines = (0 until 8).map { LyricLine(1_000L + it * 2_000L, "") } +
+            (0 until 8).map { LyricLine(25_150L + it * 2_000L, "") }
+        val verses = BeatEstimator.verses(lines, beat)
+        assertEquals(listOf(1_000L, 25_150L), verses.map { it.startMs })
+        fun barDistance(a: Float, b: Double) = ((a - b) % 2_000 + 3_000) % 2_000 - 1_000
+        assertEquals(0.0, barDistance(verses[0].beat.offsetMs, 0.0), 1.0)
+        assertEquals(0.0, barDistance(verses[1].beat.offsetMs, 150.0), 1.0)
+        assertEquals(500f, verses[1].beat.periodMs)
+    }
+
+    @Test
+    fun shortVerseKeepsSongPhase() {
+        val beat = Beat(500f, 40f)
+        val verses = BeatEstimator.verses(listOf(LyricLine(1_200, ""), LyricLine(3_200, "")), beat)
+        assertEquals(40f, verses.single().beat.offsetMs)
+    }
+
+    @Test
     fun realLrclibTimings() {
         val json = javaClass.classLoader!!.getResource("lrclib_line_times.json")!!.readText()
         val songs =

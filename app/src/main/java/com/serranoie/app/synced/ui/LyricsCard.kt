@@ -66,6 +66,10 @@ fun LyricsCard(
     LaunchedEffect(playback, powerSave, sweeping) {
         while (true) {
             now = playback.positionNow()
+            // TODO: Delete! Proves the composition is alive and what position/state it sees.
+            FreezeLog.every("tick", 2_000) {
+                "now=$now index=${lines.indexAt(now)} state=${playback?.state} lines=${lines.size}"
+            }
             delay(
                 when {
                     powerSave -> 500
@@ -76,6 +80,8 @@ fun LyricsCard(
         }
     }
     val index = lines.indexAt(now)
+    // TODO: Delete!
+    LaunchedEffect(index) { FreezeLog.log("line -> $index at now=$now") }
 
     IslandCard(onHeightChanged, modifier) {
         AnimatedContent(
@@ -110,6 +116,25 @@ fun LyricsCard(
             }
         }
     }
+}
+
+// TODO: Delete!
+internal object FreezeLog {
+    const val TAG = "SyncedFreeze"
+    private val last = HashMap<String, Long>()
+    private val counts = HashMap<String, Int>()
+
+    fun every(key: String, ms: Long, message: () -> String = { "" }) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val count = (counts[key] ?: 0) + 1
+        counts[key] = count
+        if (now - (last[key] ?: 0L) < ms) return
+        android.util.Log.d(TAG, "$key x$count ${message()}")
+        last[key] = now
+        counts[key] = 0
+    }
+
+    fun log(message: String) = android.util.Log.d(TAG, message)
 }
 
 /** Shown instead of lyrics while media access is missing; tapping it calls [onTap]. */

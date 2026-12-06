@@ -19,13 +19,13 @@ class NowPlaying(
     private val sessions = context.getSystemService(MediaSessionManager::class.java)
     private var controller: MediaController? = null
 
-    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { bind(it) }
+    /**
+     * Every active session, not just the followed one: a paused app can start playing without the session list
+     * changing, and only its own callback says so.
+     */
+    private var watched: List<Pair<MediaController, MediaController.Callback>> = emptyList()
 
-    private val callback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = onMetadata(metadata)
-        override fun onPlaybackStateChanged(state: PlaybackState?) = onPlayback(state)
-        override fun onSessionDestroyed() = refresh()
-    }
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { watch(it.orEmpty()) }
 
     fun start(): Boolean {
         stop()
@@ -43,7 +43,7 @@ class NowPlaying(
             sessions.removeOnActiveSessionsChangedListener(sessionsChanged)
         } catch (_: Exception) {
         }
-        controller?.unregisterCallback(callback)
+        unwatch()
         controller = null
     }
 
@@ -53,19 +53,49 @@ class NowPlaying(
         } catch (_: SecurityException) {
             null
         }
-        bind(active)
+        watch(active.orEmpty())
     }
 
-    private fun bind(active: List<MediaController>?) {
-        val next = active?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: active?.firstOrNull()
-        if (next != null && next.sessionToken == controller?.sessionToken) return
-        controller?.unregisterCallback(callback)
+    private fun unwatch() {
+        watched.forEach { (c, cb) -> c.unregisterCallback(cb) }
+        watched = emptyList()
+    }
+
+    private fun watch(active: List<MediaController>) {
+        unwatch()
+        watched = active.map { c ->
+            val cb = object : MediaController.Callback() {
+                override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    if (c.isFollowed()) onMetadata(metadata)
+                }
+
+                override fun onPlaybackStateChanged(state: PlaybackState?) {
+                    if (c.isFollowed()) onPlayback(state)
+                    pick()
+                }
+
+                override fun onSessionDestroyed() = refresh()
+            }
+            c.registerCallback(cb, handler)
+            c to cb
+        }
+        pick()
+    }
+
+    private fun pick() {
+        val active = watched.map { it.first }
+        fun MediaController.playing() = playbackState?.state == PlaybackState.STATE_PLAYING
+        val next = active.firstOrNull { it.isFollowed() && it.playing() }
+            ?: active.firstOrNull { it.playing() }
+            ?: active.firstOrNull { it.isFollowed() }
+            ?: active.firstOrNull()
+        if (next?.sessionToken == controller?.sessionToken) return
         controller = next
-        next?.registerCallback(callback, handler)
         onPlayback(next?.playbackState)
         onMetadata(next?.metadata)
     }
+
+    private fun MediaController.isFollowed() = sessionToken == controller?.sessionToken
 }
 
 fun PlaybackState?.positionNow(): Long {
