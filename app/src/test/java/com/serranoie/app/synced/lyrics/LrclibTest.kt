@@ -17,4 +17,23 @@ class LrclibTest {
             lines,
         )
     }
+
+    @Test
+    fun stripsEnhancedLrcWordTimestampsAndMetadataHeaders() {
+        val lrc = """
+            [ti:Creep]
+            [ar:Radiohead]
+            [length:03:58]
+
+            [00:19.76]<00:19.76>When <00:20.11>you were <00:20.33>here <00:20.61>before <00:21.90>
+            [00:24.59]<00:24.59>syl<00:24.80>la<00:25.00>ble <00:25.50>
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                LyricLine(19_760, "When you were here before"),
+                LyricLine(24_590, "syllable"),
+            ),
+            Lrclib.parse(lrc),
+        )
+    }
 }

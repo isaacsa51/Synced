@@ -32,9 +32,10 @@ import com.serranoie.app.synced.island.LYRICS_SURFACE
 import com.serranoie.app.synced.island.accessPrompt
 import com.serranoie.app.synced.island.lyricsAttachment
 import com.serranoie.app.synced.lyrics.BeatEstimator
-import com.serranoie.app.synced.lyrics.Lrclib
-import com.serranoie.app.synced.lyrics.Verse
 import com.serranoie.app.synced.lyrics.LyricLine
+import com.serranoie.app.synced.lyrics.LyricTrack
+import com.serranoie.app.synced.lyrics.LyricsRepository
+import com.serranoie.app.synced.lyrics.Verse
 import com.serranoie.app.synced.media.NowPlaying
 import com.serranoie.app.synced.media.art
 import com.serranoie.app.synced.media.positionNow
@@ -174,17 +175,22 @@ class LyricsIslandService : ComposeIslandProviderService() {
         show(emptyList())
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM)
         val durationSec = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION) / 1000
+        val query = LyricTrack(artist = artist, track = track, album = album, durationSec = durationSec)
         io.execute {
-            val result = Lrclib.fetch(artist, track, album, durationSec) { trackKey == key }
-            if (result == null) {
+            val checkout = LyricsRepository.default.checkout(query) { trackKey == key }
+            if (checkout == null) {
                 main.post { retry(key, metadata) }
                 return@execute
             }
+            val result = checkout.lines
             val grid = BeatEstimator.estimate(result)
             val verses = grid?.let { BeatEstimator.verses(result, it) }.orEmpty()
 
             // TODO: Delete!
-            Log.d(TAG, "estimate key=$key lines=${result.size} grid=$grid verses=${verses.size}")
+            Log.d(
+                TAG,
+                "estimate key=$key service=${checkout.service} cached=${checkout.fromCache} lines=${result.size} grid=$grid verses=${verses.size}",
+            )
             main.post { if (trackKey == key) show(result, verses) }
         }
     }

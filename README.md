@@ -16,7 +16,7 @@
 When you play a song in any music app, Synced:
 
 1. Reads the song's title, artist, album and length from the active media session.
-2. Looks up time-synced lyrics on [lrclib.net](https://lrclib.net).
+2. Looks up time-synced lyrics on [lrclib.net](https://lrclib.net), falling back to [lrc.red](https://lrc.red) when LRCLIB has no results.
 3. Sends a lyrics card to the Essentials island, where it sits **under the island's media player** and
    follows the song line by line.
 
@@ -46,7 +46,7 @@ flowchart TD
     A[Song starts playing] --> B[Synced reads title and artist<br/>from the media session]
     B --> C{Same song as before?}
     C -- Yes --> D[Nothing new to do]
-    C -- No --> E[Look up synced lyrics<br/>cache -> lrclib.net]
+    C -- No --> E[Look up synced lyrics<br/>cache -> lrclib.net -> lrc.red]
     E --> F[Estimate the beat<br/>from the lyric timings]
     E --> G[Pick a colour<br/>from the album art]
     F --> H[Send the card to the island]
@@ -60,7 +60,8 @@ flowchart TD
 - **One lookup per song.** Lyrics are fetched when the title or artist changes, not while the song plays.
   Following the song is done locally from the playback position.
 - **Cheapest source first.** Synced asks lrclib's own database first (`/get-cached`, then `/search`) and
-  only falls back to `/get`, which may query outside sources and is slower.
+  only falls back to `/get`, which may query outside sources and is slower. If LRCLIB returns no synced
+  lyrics, Synced falls back to [lrc.red](https://lrc.red).
 - **Cache.** The last 20 songs are kept in memory, including songs with no lyrics, so going back to a
   song doesn't hit the network. The cache is cleared when the app's process ends.
 - **Retries.** A failed lookup (offline, timeout, server error) isn't cached. Synced retries it after
@@ -122,7 +123,7 @@ If the pulse feels off on a song, turn **Beat pulse** off. The island then keeps
   freeze apps they consider to be in the background, and Synced only runs while Essentials is bound to
   it. While frozen, the card shows the last line it drew; a tap wakes Synced up and it catches up. Try
   setting Synced (and Essentials) to **Unrestricted** battery usage in Android's app settings.
-- **No lyrics for a song.** lrclib may have no synced lyrics for it, or the title/artist your player
+- **No lyrics for a song.** Neither lrclib nor lrc.red may have synced lyrics for it, or the title/artist your player
   reports doesn't match. Lyrics only show when the song is found with timings.
 - **Lyrics show up late.** The first lookup for a song depends on lrclib's response time. Songs played
   recently come from the cache instantly.
@@ -140,7 +141,7 @@ If access is missing, the card under the media player reads "Please tap to enabl
 
 - Android 11 (API 30) or newer
 - [Essentials](https://github.com/sameerasw/essentials) with island support
-- An internet connection, to fetch lyrics from lrclib.net
+- An internet connection, to fetch lyrics from lrclib.net and lrc.red
 
 ## Building
 
@@ -152,6 +153,6 @@ The island SDK modules (`island-sdk`, `island-sdk-compose`) are vendored from Es
 
 ## Credits
 
-- Lyrics: [lrclib.net](https://lrclib.net)
+- Lyrics: [lrclib.net](https://lrclib.net) and [lrc.red](https://lrc.red)
 - Island SDK: [sameerasw/essentials](https://github.com/sameerasw/essentials)
 - Font: Google Sans Flex, under the SIL Open Font License (`app/src/main/assets/licenses/google_sans_flex_OFL.txt`)
