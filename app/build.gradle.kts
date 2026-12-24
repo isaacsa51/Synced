@@ -13,7 +13,7 @@ android {
         minSdk = 30
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = "2.0"
     }
 
     signingConfigs {
@@ -27,7 +27,6 @@ android {
 
     buildTypes {
         release {
-            // ponytail: falls back to debug key when no keystore secret; CI debug key changes per run, so updates won't install over each other
             signingConfig = signingConfigs.getByName(if (System.getenv("KEYSTORE_PATH") != null) "release" else "debug")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
