@@ -10,7 +10,9 @@ object IslandIdentity {
     fun fingerprint(context: Context, packageName: String): String? = try {
         val pm = context.packageManager
         val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
+            pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.let { info ->
+                info.apkContentsSigners?.takeIf { it.isNotEmpty() } ?: info.signingCertificateHistory
+            }
         } else {
             pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
         }

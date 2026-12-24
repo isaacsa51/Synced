@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
+import android.util.Log
 import android.view.MotionEvent
 import android.view.SurfaceControlViewHost
 
@@ -14,6 +15,9 @@ abstract class IslandProviderService : Service() {
 
     protected var host: IslandHostHandle? = null
         private set
+
+    private val attached = AttachedHosts<IIslandHost> { it.asBinder().isBinderAlive }
+    private val handle = IslandHostHandle(attached::live)
 
     protected open fun onHostGrantRequested(hostPackage: String): Boolean = true
     protected open fun onHostAttached(host: IslandHostHandle, info: HostInfo) {}
@@ -32,9 +36,21 @@ abstract class IslandProviderService : Service() {
         override fun isHostAuthorized(): Boolean = isCallerAllowed()
 
         override fun grantHost(): Boolean {
-            val hostPackage = callerHost() ?: return false
-            if (!onHostGrantRequested(hostPackage)) return false
-            val fingerprint = IslandIdentity.fingerprint(this@IslandProviderService, hostPackage) ?: return false
+            val callerPackages = packageManager.getPackagesForUid(Binder.getCallingUid())
+            val hostPackage = callerPackages?.firstOrNull { it in IslandSchema.ALLOWED_HOSTS }
+            if (hostPackage == null) {
+                Log.w("IslandSDK", "grantHost refused: caller=${callerPackages?.joinToString()} not in ${IslandSchema.ALLOWED_HOSTS}")
+                return false
+            }
+            if (!onHostGrantRequested(hostPackage)) {
+                Log.w("IslandSDK", "grantHost refused by onHostGrantRequested for $hostPackage")
+                return false
+            }
+            val fingerprint = IslandIdentity.fingerprint(this@IslandProviderService, hostPackage)
+            if (fingerprint == null) {
+                Log.w("IslandSDK", "grantHost refused: unable to read signing fingerprint for $hostPackage")
+                return false
+            }
             HostGrantStore(this@IslandProviderService).grant(hostPackage, fingerprint)
             return true
         }
@@ -42,30 +58,25 @@ abstract class IslandProviderService : Service() {
         override fun revokeHost() {
             val hostPackage = callerHost() ?: return
             HostGrantStore(this@IslandProviderService).revoke(hostPackage)
-            host = null
-            hostInfo = null
-            onHostDetached()
+            release(hostPackage)
         }
 
         override fun attach(host: IIslandHost, hostInfo: Bundle) {
-            if (!isCallerAllowed()) return
-            val info = HostInfo.fromBundle(hostInfo)
-            val handle = IslandHostHandle(host)
+            val hostPackage = authorizedHost() ?: return
+            attached.attach(hostPackage, host, HostInfo.fromBundle(hostInfo))
+            val info = attached.info ?: return
             this@IslandProviderService.host = handle
             this@IslandProviderService.hostInfo = info
             onHostAttached(handle, info)
         }
 
         override fun detach() {
-            if (!isCallerAllowed()) return
-            host = null
-            hostInfo = null
-            onHostDetached()
+            release(authorizedHost() ?: return)
         }
 
         override fun onHostInfoChanged(hostInfo: Bundle) {
-            if (!isCallerAllowed()) return
-            val info = HostInfo.fromBundle(hostInfo)
+            attached.update(authorizedHost() ?: return, HostInfo.fromBundle(hostInfo))
+            val info = attached.info ?: return
             this@IslandProviderService.hostInfo = info
             this@IslandProviderService.onHostInfoChanged(info)
         }
@@ -117,6 +128,7 @@ abstract class IslandProviderService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onUnbind(intent: Intent?): Boolean {
+        attached.clear()
         host = null
         hostInfo = null
         onHostDetached()
@@ -126,9 +138,24 @@ abstract class IslandProviderService : Service() {
     private fun callerHost(): String? =
         packageManager.getPackagesForUid(Binder.getCallingUid())?.firstOrNull { it in IslandSchema.ALLOWED_HOSTS }
 
-    private fun isCallerAllowed(): Boolean {
-        val packages = packageManager.getPackagesForUid(Binder.getCallingUid()) ?: return false
-        val grants = HostGrantStore(this)
-        return packages.any { it in IslandSchema.ALLOWED_HOSTS && grants.isAuthorized(it) }
+    private fun release(hostPackage: String) {
+        if (attached.detach(hostPackage)) {
+            host = null
+            hostInfo = null
+            onHostDetached()
+        } else {
+            attached.info?.let {
+                hostInfo = it
+                onHostInfoChanged(it)
+            }
+        }
     }
+
+    private fun authorizedHost(): String? {
+        val packages = packageManager.getPackagesForUid(Binder.getCallingUid()) ?: return null
+        val grants = HostGrantStore(this)
+        return packages.firstOrNull { it in IslandSchema.ALLOWED_HOSTS && grants.isAuthorized(it) }
+    }
+
+    private fun isCallerAllowed(): Boolean = authorizedHost() != null
 }

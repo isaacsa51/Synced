@@ -7,9 +7,9 @@
 <p align="center">Synced lyrics for whatever is playing, shown on the Essentials island.</p>
 
 > [!IMPORTANT]
-> **Synced works ONLY with the island SDK of [sameerasw/essentials](https://github.com/sameerasw/essentials).**
-> It is a provider for the Essentials island, not a standalone lyrics app. It has no screen of its own,
-> and without Essentials installed it does nothing.
+> **Synced works ONLY with the island SDK of [sameerasw/Island](https://github.com/sameerasw/Island) or [sameerasw/essentials](https://github.com/sameerasw/essentials).**
+> It is a provider for the Island host app, not a standalone lyrics app. It has no screen of its own,
+> and without Island or Essentials installed it does nothing.
 
 ## What it does
 
@@ -130,7 +130,7 @@ If the pulse feels off on a song, turn **Beat pulse** off. The island then keeps
 
 ## Setup
 
-1. Install [Essentials](https://github.com/sameerasw/essentials) and turn on its island.
+1. Install [Island](https://github.com/sameerasw/Island) or [Essentials](https://github.com/sameerasw/essentials) and turn on the island.
 2. Install Synced and open it once. It asks for notification access, which Android requires for reading
    what's playing. Synced has no other screen.
 3. Play a song and expand the island's media player.
@@ -140,7 +140,7 @@ If access is missing, the card under the media player reads "Please tap to enabl
 ## Requirements
 
 - Android 11 (API 30) or newer
-- [Essentials](https://github.com/sameerasw/essentials) with island support
+- [Island](https://github.com/sameerasw/Island) or [Essentials](https://github.com/sameerasw/essentials) with island support
 - An internet connection, to fetch lyrics from lrclib.net and lrc.red
 
 ## Building
@@ -154,5 +154,5 @@ The island SDK modules (`island-sdk`, `island-sdk-compose`) are vendored from Es
 ## Credits
 
 - Lyrics: [lrclib.net](https://lrclib.net) and [lrc.red](https://lrc.red)
-- Island SDK: [sameerasw/essentials](https://github.com/sameerasw/essentials)
+- Island SDK: [sameerasw/Island](https://github.com/sameerasw/Island) / [sameerasw/essentials](https://github.com/sameerasw/essentials)
 - Font: Google Sans Flex, under the SIL Open Font License (`app/src/main/assets/licenses/google_sans_flex_OFL.txt`)

@@ -12,7 +12,15 @@ object IslandSchema {
     const val META_SETTINGS_ACTIVITY = "com.sameerasw.island.provider.settings"
 
     const val DEFAULT_HOST_PACKAGE = "com.sameerasw.essentials"
-    val ALLOWED_HOSTS = setOf(DEFAULT_HOST_PACKAGE)
+    const val DEFAULT_HOST_DEBUG_PACKAGE = "com.sameerasw.essentials.debug"
+    const val ISLAND_HOST_PACKAGE = "com.sameerasw.island"
+    const val ISLAND_HOST_DEBUG_PACKAGE = "com.sameerasw.island.debug"
+    val ALLOWED_HOSTS = setOf(
+        DEFAULT_HOST_PACKAGE,
+        DEFAULT_HOST_DEBUG_PACKAGE,
+        ISLAND_HOST_PACKAGE,
+        ISLAND_HOST_DEBUG_PACKAGE,
+    )
 }
 
 object IslandAnchor {
@@ -21,6 +29,7 @@ object IslandAnchor {
 
 object IslandSurfaceKey {
     private const val BRIEF_PREFIX = "brief."
+    private const val CARD_PREFIX = "card."
     private const val ATTACHMENT_PREFIX = "attach."
     fun attachment(attachmentKey: String) = ATTACHMENT_PREFIX + attachmentKey
     fun isAttachment(surfaceKey: String) = surfaceKey.startsWith(ATTACHMENT_PREFIX)
@@ -29,12 +38,22 @@ object IslandSurfaceKey {
     fun brief(cardKey: String) = BRIEF_PREFIX + cardKey
     fun isBrief(surfaceKey: String) = surfaceKey.startsWith(BRIEF_PREFIX)
     fun briefCard(surfaceKey: String) = surfaceKey.removePrefix(BRIEF_PREFIX)
+
+    fun card(cardKey: String, shape: String) = "$CARD_PREFIX$shape.$cardKey"
+    fun isCard(surfaceKey: String) = surfaceKey.startsWith(CARD_PREFIX)
+    fun cardShape(surfaceKey: String) = surfaceKey.removePrefix(CARD_PREFIX).substringBefore('.')
+    fun cardKey(surfaceKey: String) = surfaceKey.removePrefix(CARD_PREFIX).substringAfter('.')
 }
 
 object IslandTone {
     const val ACCENT = "accent"
     const val ALERT = "alert"
     const val NONE = "none"
+}
+
+object IslandCardShape {
+    const val WIDE = "wide"
+    const val SQUARE = "square"
 }
 
 object IslandPlacement {
